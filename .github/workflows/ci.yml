@@ -1,0 +1,46 @@
+name: ConcertOps CI Pipeline
+
+# Tự động chạy mỗi khi bạn push code lên nhánh main hoặc tạo Pull Request
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    # Mượn miễn phí 1 máy chủ Linux sạch sẽ từ GitHub để chạy kiểm tra
+    runs-on: ubuntu-latest
+
+    steps:
+      # Bước 1: Kéo code mới nhất từ repo của bạn về máy chủ GitHub
+      - name: 1. Checkout code
+        uses: actions/checkout@v4
+
+      # Bước 2: Cài Python và chạy bộ test tự động (Unit Test)
+      - name: 2. Setup Python & Run Pytest
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 3. Install dependencies & run tests
+        run: |
+          pip install -r app/requirements.txt
+          pip install pytest httpx
+          python -m pytest -v
+
+      # Bước 3: Kiểm tra cú pháp file docker-compose.yml có hợp lệ không
+      - name: 4. Validate docker-compose.yml
+        run: docker compose config -q
+
+      # Bước 4: Tự động đóng gói Docker Image từ Dockerfile
+      - name: 5. Build Docker Image
+        run: docker build -t concert-app:ci .
+
+      # Bước 5: Chạy thử container thật & gọi /health kiểm tra sống chết (Smoke Test)
+      - name: 6. Smoke Test Container
+        run: |
+          docker run -d --name ci-concert -p 8000:8000 concert-app:ci
+          sleep 3
+          curl -f http://localhost:8000/health
+          docker rm -f ci-concert
